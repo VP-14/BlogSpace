@@ -1,0 +1,7 @@
+MediTrack/
+node_modules/
+*.db
+*.sqlite
+.vscode/
+.DS_Store
+Thumbs.db
