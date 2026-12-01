@@ -1,34 +1,24 @@
 
 /* =====================================
    BLOGSPACE - MAIN JAVASCRIPT
-   Authentication, Blogs and Dashboard
+   FULL BACKEND API INTEGRATION
 ===================================== */
 
-// LocalStorage keys
-const USERS_KEY = "blogspace_users";
-const BLOGS_KEY = "blogspace_blogs";
+const API_URL = "http://localhost:5000";
+
 const CURRENT_USER_KEY = "blogspace_current_user";
+const TOKEN_KEY = "blogspace_token";
 
-// Get stored data
-function getUsers() {
-    return JSON.parse(localStorage.getItem(USERS_KEY)) || [];
-}
-
-function getBlogs() {
-    return JSON.parse(localStorage.getItem(BLOGS_KEY)) || [];
-}
+// =====================================
+// 1. HELPER FUNCTIONS
+// =====================================
 
 function getCurrentUser() {
     return JSON.parse(localStorage.getItem(CURRENT_USER_KEY));
 }
 
-// Save data
-function saveUsers(users) {
-    localStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
-
-function saveBlogs(blogs) {
-    localStorage.setItem(BLOGS_KEY, JSON.stringify(blogs));
+function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
 }
 
 function showMessage(elementId, message, success = false) {
@@ -40,14 +30,8 @@ function showMessage(elementId, message, success = false) {
     }
 }
 
-// Generate a unique blog ID
-function generateId() {
-    return Date.now().toString() + Math.random().toString(36).slice(2);
-}
-
-// Escape text before displaying user-generated content
 function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, character => {
+    return String(value ?? "").replace(/[&<>"']/g, character => {
         const entities = {
             "&": "&amp;",
             "<": "&lt;",
@@ -60,7 +44,6 @@ function escapeHTML(value) {
     });
 }
 
-// Allow only safe image URLs
 function safeImageURL(value) {
     try {
         const url = new URL(value);
@@ -76,14 +59,13 @@ function safeImageURL(value) {
 }
 
 // =====================================
-// 1. REGISTRATION
+// 2. USER REGISTRATION
 // =====================================
 
 const registerForm = document.getElementById("registerForm");
 
 if (registerForm) {
-
-    registerForm.addEventListener("submit", function(event) {
+    registerForm.addEventListener("submit", async function(event) {
         event.preventDefault();
 
         const name = document.getElementById("fullName").value.trim();
@@ -112,95 +94,105 @@ if (registerForm) {
             return;
         }
 
-        const users = getUsers();
+        try {
+            const response = await fetch(`${API_URL}/api/auth/register`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ name, email, password })
+            });
 
-        const existingUser = users.find(user => user.email === email);
+            const data = await response.json();
 
-        if (existingUser) {
-            showMessage("registerMessage", "This email is already registered.");
-            return;
+            if (!response.ok) {
+                showMessage("registerMessage", data.message || "Registration failed.");
+                return;
+            }
+
+            showMessage(
+                "registerMessage",
+                "Account created successfully! Redirecting...",
+                true
+            );
+
+            registerForm.reset();
+
+            setTimeout(() => {
+                window.location.href = "login.html";
+            }, 1200);
+
+        } catch (error) {
+            console.error("Registration error:", error);
+            showMessage("registerMessage", "Unable to connect to the server.");
         }
-
-        const newUser = {
-            id: generateId(),
-            name: name,
-            email: email,
-            password: password
-        };
-
-        users.push(newUser);
-        saveUsers(users);
-
-        showMessage(
-            "registerMessage",
-            "Account created successfully! Redirecting to login...",
-            true
-        );
-
-        registerForm.reset();
-
-        setTimeout(() => {
-            window.location.href = "login.html";
-        }, 1200);
     });
 }
 
 // =====================================
-// 2. LOGIN
+// 3. USER LOGIN
 // =====================================
 
 const loginForm = document.getElementById("loginForm");
 
 if (loginForm) {
-
-    loginForm.addEventListener("submit", function(event) {
+    loginForm.addEventListener("submit", async function(event) {
         event.preventDefault();
 
         const email = document.getElementById("email").value.trim().toLowerCase();
         const password = document.getElementById("password").value;
 
-        const users = getUsers();
+        try {
+            const response = await fetch(`${API_URL}/api/auth/login`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({ email, password })
+            });
 
-        const user = users.find(
-            account => account.email === email &&
-                       account.password === password
-        );
+            const data = await response.json();
 
-        if (!user) {
-            showMessage("loginMessage", "Incorrect email or password.");
-            return;
+            if (!response.ok) {
+                showMessage("loginMessage", data.message || "Login failed.");
+                return;
+            }
+
+            localStorage.setItem(TOKEN_KEY, data.token);
+
+            localStorage.setItem(
+                CURRENT_USER_KEY,
+                JSON.stringify(data.user)
+            );
+
+            showMessage("loginMessage", "Login successful! Redirecting...", true);
+
+            setTimeout(() => {
+                window.location.href = "dashboard.html";
+            }, 800);
+
+        } catch (error) {
+            console.error("Login error:", error);
+            showMessage("loginMessage", "Unable to connect to the server.");
         }
-
-        localStorage.setItem(
-            CURRENT_USER_KEY,
-            JSON.stringify({
-                id: user.id,
-                name: user.name,
-                email: user.email
-            })
-        );
-
-        showMessage("loginMessage", "Login successful! Redirecting...", true);
-
-        setTimeout(() => {
-            window.location.href = "dashboard.html";
-        }, 800);
     });
 }
 
-// Forgot password demo message
+// =====================================
+// 4. FORGOT PASSWORD
+// =====================================
+
 const forgotPassword = document.getElementById("forgotPassword");
 
 if (forgotPassword) {
     forgotPassword.addEventListener("click", function(event) {
         event.preventDefault();
-
-        alert("Password recovery is not available in this demo. Please register a new test account if needed.");
+        alert("Password recovery is not available yet.");
     });
 }
 
 // =====================================
-// 3. AUTHENTICATION PROTECTION
+// 5. AUTHENTICATION PROTECTION
 // =====================================
 
 const isDashboard = document.body.classList.contains("dashboard-page");
@@ -208,13 +200,13 @@ const isCreatePage = document.body.classList.contains("create-page");
 
 const currentUser = getCurrentUser();
 
-if ((isDashboard || isCreatePage) && !currentUser) {
+if ((isDashboard || isCreatePage) && (!currentUser || !getToken())) {
     alert("Please log in to continue.");
     window.location.href = "login.html";
 }
 
 // =====================================
-// 4. LOGOUT
+// 6. LOGOUT
 // =====================================
 
 const logoutButton = document.getElementById("logoutBtn");
@@ -222,6 +214,7 @@ const logoutButton = document.getElementById("logoutBtn");
 if (logoutButton) {
     logoutButton.addEventListener("click", function() {
         localStorage.removeItem(CURRENT_USER_KEY);
+        localStorage.removeItem(TOKEN_KEY);
 
         alert("You have been logged out successfully.");
 
@@ -230,59 +223,29 @@ if (logoutButton) {
 }
 
 // =====================================
-// 5. CREATE AND EDIT BLOGS
+// 7. CREATE BLOG USING BACKEND API
 // =====================================
 
 const createBlogForm = document.getElementById("createBlogForm");
 
 if (createBlogForm) {
-
     const titleInput = document.getElementById("blogTitle");
     const categoryInput = document.getElementById("blogCategory");
     const imageInput = document.getElementById("blogImage");
     const excerptInput = document.getElementById("blogExcerpt");
     const contentInput = document.getElementById("blogContent");
 
-    const params = new URLSearchParams(window.location.search);
-    const editId = params.get("edit");
-
-    let existingBlog = null;
-
-    if (editId) {
-        const blogs = getBlogs();
-
-        existingBlog = blogs.find(blog =>
-            blog.id === editId &&
-            blog.userId === currentUser?.id
-        );
-
-        if (existingBlog) {
-            titleInput.value = existingBlog.title;
-            categoryInput.value = existingBlog.category;
-            imageInput.value = existingBlog.image;
-            excerptInput.value = existingBlog.excerpt;
-            contentInput.value = existingBlog.content;
-
-            document.querySelector(".create-heading h1").innerHTML =
-                'Edit your <span>story.</span>';
-        } else {
-            alert("Blog not found.");
-            window.location.href = "dashboard.html";
-        }
-    }
-
-    function saveBlog(status) {
-
+    async function saveBlog() {
         const title = titleInput.value.trim();
         const category = categoryInput.value;
         const image = imageInput.value.trim();
-        const excerpt = excerptInput.value.trim();
+        const description = excerptInput.value.trim();
         const content = contentInput.value.trim();
 
-        if (!title || !category || !excerpt || !content) {
+        if (!title || !category || !description || !content) {
             showMessage(
                 "createBlogMessage",
-                "Please complete the title, category, description and content."
+                "Please complete all required fields."
             );
             return;
         }
@@ -290,80 +253,81 @@ if (createBlogForm) {
         if (image && !safeImageURL(image)) {
             showMessage(
                 "createBlogMessage",
-                "Please enter a valid HTTP or HTTPS image URL."
+                "Please enter a valid image URL."
             );
             return;
         }
 
-        const blogs = getBlogs();
+        try {
+            const response = await fetch(`${API_URL}/api/blogs/create`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${getToken()}`
+                },
+                body: JSON.stringify({
+                    title,
+                    category,
+                    image: safeImageURL(image),
+                    description,
+                    content
+                })
+            });
 
-        const blogData = {
-            id: existingBlog ? existingBlog.id : generateId(),
-            userId: currentUser.id,
-            title: title,
-            category: category,
-            image: safeImageURL(image),
-            excerpt: excerpt,
-            content: content,
-            status: status,
-            updatedAt: new Date().toISOString(),
-            createdAt: existingBlog
-                ? existingBlog.createdAt
-                : new Date().toISOString()
-        };
+            const data = await response.json();
 
-        if (existingBlog) {
-
-            const index = blogs.findIndex(blog =>
-                blog.id === existingBlog.id &&
-                blog.userId === currentUser.id
-            );
-
-            if (index !== -1) {
-                blogs[index] = blogData;
+            if (!response.ok) {
+                showMessage(
+                    "createBlogMessage",
+                    data.message || "Unable to create blog."
+                );
+                return;
             }
 
-        } else {
-            blogs.push(blogData);
+            showMessage(
+                "createBlogMessage",
+                "Blog created successfully!",
+                true
+            );
+
+            createBlogForm.reset();
+
+            setTimeout(() => {
+                window.location.href = "dashboard.html";
+            }, 1000);
+
+        } catch (error) {
+            console.error("Create blog error:", error);
+
+            showMessage(
+                "createBlogMessage",
+                "Unable to connect to the backend server."
+            );
         }
-
-        saveBlogs(blogs);
-
-        showMessage(
-            "createBlogMessage",
-            status === "published"
-                ? "Blog published successfully!"
-                : "Blog saved as draft!",
-            true
-        );
-
-        setTimeout(() => {
-            window.location.href = "dashboard.html";
-        }, 900);
     }
 
-    // Publish blog
     createBlogForm.addEventListener("submit", function(event) {
         event.preventDefault();
-        saveBlog("published");
+        saveBlog();
     });
 
-    // Save draft
     const saveDraftButton = document.getElementById("saveDraftBtn");
 
     if (saveDraftButton) {
         saveDraftButton.addEventListener("click", function() {
-            saveBlog("draft");
+            showMessage(
+                "createBlogMessage",
+                "Draft saving is not available yet."
+            );
         });
     }
 }
 
-// =====================================
-// 6. DASHBOARD
-// =====================================
+/* =====================================
+   8. DASHBOARD - EDIT, DELETE AND DISPLAY
+===================================== */
 
 if (isDashboard && currentUser) {
-
     const dashboardUser = document.getElementById("dashboardUser");
     const blogList = document.getElementById("blogList");
     const emptyBlogs = document.getElementById("emptyBlogs");
@@ -372,131 +336,210 @@ if (isDashboard && currentUser) {
         dashboardUser.textContent = currentUser.name;
     }
 
-    function renderDashboard() {
+    async function renderDashboard() {
+        try {
+            const response = await fetch(`${API_URL}/api/blogs`, {
+                headers: {
+                    "Authorization": `Bearer ${getToken()}`
+                }
+            });
 
-        const allBlogs = getBlogs();
+            const data = await response.json();
 
-        const myBlogs = allBlogs.filter(
-            blog => blog.userId === currentUser.id
-        );
+            if (!response.ok) {
+                throw new Error(data.message || "Unable to load blogs.");
+            }
 
-        const published = myBlogs.filter(
-            blog => blog.status === "published"
-        );
+            const myBlogs = data.blogs.filter(
+                blog => String(blog.userId) === String(currentUser.id)
+            );
 
-        const drafts = myBlogs.filter(
-            blog => blog.status === "draft"
-        );
+            const total = document.getElementById("totalBlogs");
+            const published = document.getElementById("publishedBlogs");
+            const drafts = document.getElementById("draftBlogs");
 
-        document.getElementById("totalBlogs").textContent = myBlogs.length;
-        document.getElementById("publishedBlogs").textContent = published.length;
-        document.getElementById("draftBlogs").textContent = drafts.length;
+            if (total) total.textContent = myBlogs.length;
+            if (published) published.textContent = myBlogs.length;
+            if (drafts) drafts.textContent = 0;
 
-        if (!blogList) return;
+            if (!blogList) return;
 
-        if (myBlogs.length === 0) {
-            blogList.innerHTML = "";
-            blogList.hidden = true;
-            emptyBlogs.hidden = false;
-            return;
-        }
+            if (myBlogs.length === 0) {
+                blogList.innerHTML = "";
+                blogList.hidden = true;
+                if (emptyBlogs) emptyBlogs.hidden = false;
+                return;
+            }
 
-        blogList.hidden = false;
-        emptyBlogs.hidden = true;
+            blogList.hidden = false;
+            if (emptyBlogs) emptyBlogs.hidden = true;
 
-        // Show newest blogs first
-        myBlogs.sort((a, b) =>
-            new Date(b.updatedAt) - new Date(a.updatedAt)
-        );
+            blogList.innerHTML = myBlogs.map(blog => {
+                const image = safeImageURL(blog.image);
 
-        blogList.innerHTML = myBlogs.map(blog => {
+                const imageHTML = image
+                    ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(blog.title)}">`
+                    : `<div class="blog-placeholder">BlogSpace</div>`;
 
-            const image = safeImageURL(blog.image);
+                return `
+                    <article class="dashboard-blog-card">
+                        ${imageHTML}
 
-            const imageHTML = image
-                ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(blog.title)}">`
-                : `<div class="blog-placeholder">BlogSpace</div>`;
+                        <div class="blog-card-content">
+                            <span class="blog-status published">Published</span>
+                            <small class="blog-category">${escapeHTML(blog.category)}</small>
+                            <h3>${escapeHTML(blog.title)}</h3>
+                            <p>${escapeHTML(blog.description)}</p>
 
-            return `
-                <article class="dashboard-blog-card">
+                            <div class="blog-card-actions">
+                                <button class="edit-blog-btn" data-id="${escapeHTML(blog.id)}">
+                                    Edit
+                                </button>
 
-                    ${imageHTML}
-
-                    <div class="blog-card-content">
-
-                        <span class="blog-status ${blog.status === "published" ? "published" : "draft"}">
-                            ${blog.status === "published" ? "Published" : "Draft"}
-                        </span>
-
-                        <small class="blog-category">
-                            ${escapeHTML(blog.category)}
-                        </small>
-
-                        <h3>${escapeHTML(blog.title)}</h3>
-
-                        <p>${escapeHTML(blog.excerpt)}</p>
-
-                        <div class="blog-card-actions">
-
-                            <button
-                                class="edit-blog-btn"
-                                data-id="${escapeHTML(blog.id)}"
-                            >
-                                Edit
-                            </button>
-
-                            <button
-                                class="delete-blog-btn"
-                                data-id="${escapeHTML(blog.id)}"
-                            >
-                                Delete
-                            </button>
-
+                                <button class="delete-blog-btn" data-id="${escapeHTML(blog.id)}">
+                                    Delete
+                                </button>
+                            </div>
                         </div>
+                    </article>
+                `;
+            }).join("");
 
-                    </div>
-
-                </article>
-            `;
-        }).join("");
-
+        } catch (error) {
+            console.error("Dashboard error:", error);
+            if (blogList) {
+                blogList.innerHTML = "<p>Unable to load blogs. Please refresh.</p>";
+            }
+        }
     }
 
     renderDashboard();
 
-    // Edit and delete buttons
+    // EDIT AND DELETE BUTTONS
     if (blogList) {
-
-        blogList.addEventListener("click", function(event) {
+        blogList.addEventListener("click", async function(event) {
 
             const editButton = event.target.closest(".edit-blog-btn");
             const deleteButton = event.target.closest(".delete-blog-btn");
 
+            // EDIT BLOG
             if (editButton) {
-                const id = editButton.dataset.id;
+                const blogId = editButton.dataset.id;
 
-                window.location.href =
-                    "create-blog.html?edit=" + encodeURIComponent(id);
+                try {
+                    const response = await fetch(`${API_URL}/api/blogs`, {
+                        headers: {
+                            "Authorization": `Bearer ${getToken()}`
+                        }
+                    });
+
+                    const data = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(data.message || "Unable to load blog.");
+                    }
+
+                    const blog = data.blogs.find(item => item.id === blogId);
+
+                    if (!blog) {
+                        alert("Blog not found.");
+                        return;
+                    }
+
+                    const title = prompt("Enter blog title:", blog.title);
+                    if (title === null) return;
+
+                    const category = prompt("Enter category:", blog.category);
+                    if (category === null) return;
+
+                    const description = prompt("Enter description:", blog.description);
+                    if (description === null) return;
+
+                    const content = prompt("Enter blog content:", blog.content);
+                    if (content === null) return;
+
+                    const image = prompt("Enter image URL:", blog.image || "");
+                    if (image === null) return;
+
+                    if (!title.trim() || !category.trim() ||
+                        !description.trim() || !content.trim()) {
+                        alert("All required fields must be filled.");
+                        return;
+                    }
+
+                    if (image.trim() && !safeImageURL(image.trim())) {
+                        alert("Please enter a valid image URL.");
+                        return;
+                    }
+
+                    const updateResponse = await fetch(
+                        `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`,
+                        {
+                            method: "PUT",
+                            headers: {
+                                "Content-Type": "application/json",
+                                "Authorization": `Bearer ${getToken()}`
+                            },
+                            body: JSON.stringify({
+                                title: title.trim(),
+                                category: category.trim(),
+                                description: description.trim(),
+                                content: content.trim(),
+                                image: safeImageURL(image.trim())
+                            })
+                        }
+                    );
+
+                    const updateData = await updateResponse.json();
+
+                    if (!updateResponse.ok) {
+                        alert(updateData.message || "Unable to update blog.");
+                        return;
+                    }
+
+                    alert("Blog updated successfully!");
+                    await renderDashboard();
+
+                } catch (error) {
+                    console.error("Edit error:", error);
+                    alert("Unable to update blog.");
+                }
             }
 
+            // DELETE BLOG
             if (deleteButton) {
+                const blogId = deleteButton.dataset.id;
 
-                const id = deleteButton.dataset.id;
+                if (!confirm("Are you sure you want to delete this blog?")) {
+                    return;
+                }
 
-                const confirmed = confirm(
-                    "Are you sure you want to delete this blog?"
-                );
+                try {
+                    const response = await fetch(
+                        `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`,
+                        {
+                            method: "DELETE",
+                            headers: {
+                                "Authorization": `Bearer ${getToken()}`
+                            }
+                        }
+                    );
 
-                if (!confirmed) return;
+                    const data = await response.json();
 
-                const updatedBlogs = getBlogs().filter(blog =>
-                    !(blog.id === id && blog.userId === currentUser.id)
-                );
+                    if (!response.ok) {
+                        alert(data.message || "Unable to delete blog.");
+                        return;
+                    }
 
-                saveBlogs(updatedBlogs);
-                renderDashboard();
+                    alert("Blog deleted successfully!");
+                    await renderDashboard();
+
+                } catch (error) {
+                    console.error("Delete error:", error);
+                    alert("Unable to delete blog.");
+                }
             }
-
         });
     }
 }

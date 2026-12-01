@@ -1,7 +1,7 @@
-MediTrack/
+
 node_modules/
+.env
 *.db
 *.sqlite
-.vscode/
+*.sqlite3
 .DS_Store
-Thumbs.db
