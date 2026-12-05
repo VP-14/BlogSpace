@@ -815,3 +815,37 @@ if (isDashboard && currentUser) {
         });
     }
 }
+
+// Load Logged-in User Profile
+function loadUserProfile() {
+    const currentUser = getCurrentUser();
+
+    if (!currentUser) {
+        window.location.href = "login.html";
+        return;
+    }
+
+    const name = currentUser.name || currentUser.fullName || "User";
+    const email = currentUser.email || "";
+
+    const profileName = document.getElementById("profileName");
+    const profileEmail = document.getElementById("profileEmail");
+    const profileAvatar = document.getElementById("profileAvatar");
+    const dashboardUser = document.getElementById("dashboardUser");
+
+    if (profileName) profileName.textContent = name;
+    if (profileEmail) profileEmail.textContent = email;
+
+    if (profileAvatar) {
+        profileAvatar.textContent = name.charAt(0).toUpperCase();
+    }
+
+    if (dashboardUser) {
+        dashboardUser.textContent = name.split(" ")[0] + "!";
+    }
+}
+
+// Run only on the dashboard
+if (document.querySelector(".dashboard-page")) {
+    loadUserProfile();
+}

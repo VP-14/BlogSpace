@@ -53,6 +53,19 @@
 
         </section>
 
+        <!-- User Profile -->
+        <section class="profile-card">
+
+            <div class="profile-avatar" id="profileAvatar">U</div>
+
+            <div class="profile-info">
+                <h3 id="profileName">User Name</h3>
+                <p id="profileEmail">user@email.com</p>
+                <span>BlogSpace Member</span>
+            </div>
+
+        </section>
+
         <!-- Statistics -->
         <section class="dashboard-stats">
 
@@ -80,6 +93,7 @@
         <section class="dashboard-blogs">
 
             <div class="section-heading">
+
                 <div>
                     <h2>Your Stories</h2>
                     <p>All your blogs in one place.</p>
@@ -88,76 +102,17 @@
                 <a href="create-blog.html" class="view-create-link">
                     + Create Blog
                 </a>
-            </div>
-<div id="blogList" class="dashboard-blog-grid"></div>
-
-<div id="emptyBlogs" class="empty-blogs" hidden>
-    <h3>No blogs yet!</h3>
-    <p>Start your writing journey by creating your first blog.</p>
-    <a href="create-blog.html" class="dashboard-create-btn">
-        Create Your First Blog
-    </a>
-</div>
-                <!-- Sample blog cards -->
-                <article class="dashboard-blog-card">
-
-                    <img
-                        src="https://images.unsplash.com/photo-1455390582262-044cdead277a?w=600"
-                        alt="Writing in a notebook"
-                    >
-
-                    <div class="blog-card-content">
-
-                        <span class="blog-status published">Published</span>
-
-                        <h3>The Art of Storytelling</h3>
-
-                        <p>
-                            Discover how simple words can create powerful
-                            stories and meaningful connections.
-                        </p>
-
-                        <div class="blog-card-actions">
-                            <button class="edit-blog-btn">Edit</button>
-                            <button class="delete-blog-btn">Delete</button>
-                        </div>
-
-                    </div>
-
-                </article>
-
-                <article class="dashboard-blog-card">
-
-                    <img
-                        src="https://images.unsplash.com/photo-1499750310107-5fef28a66643?w=600"
-                        alt="Laptop and workspace"
-                    >
-
-                    <div class="blog-card-content">
-
-                        <span class="blog-status draft">Draft</span>
-
-                        <h3>My Creative Journey</h3>
-
-                        <p>
-                            A collection of thoughts, experiences and
-                            lessons from everyday life.
-                        </p>
-
-                        <div class="blog-card-actions">
-                            <button class="edit-blog-btn">Edit</button>
-                            <button class="delete-blog-btn">Delete</button>
-                        </div>
-
-                    </div>
-
-                </article>
 
             </div>
 
+            <!-- Blogs loaded dynamically from MongoDB -->
+            <div id="blogList" class="dashboard-blog-grid"></div>
+
+            <!-- Empty State -->
             <div id="emptyBlogs" class="empty-blogs" hidden>
                 <h3>No blogs yet!</h3>
                 <p>Start your writing journey by creating your first blog.</p>
+
                 <a href="create-blog.html" class="dashboard-create-btn">
                     Create Your First Blog
                 </a>

@@ -33,8 +33,25 @@ app.get("/api/test", (req, res) => {
 
 const PORT = process.env.PORT || 5000;
 
-connectDB().then(() => {
-    app.listen(PORT, () => {
-        console.log(`BlogSpace server running on http://localhost:${PORT}`);
-    });
-});
+async function startServer() {
+    try {
+        await connectDB();
+
+        const server = app.listen(PORT, "127.0.0.1", () => {
+            console.log("--------------------------------");
+            console.log("MongoDB connected successfully!");
+            console.log(`BlogSpace running at http://127.0.0.1:${PORT}`);
+            console.log("--------------------------------");
+        });
+
+        server.on("error", (error) => {
+            console.error("Server error:", error.message);
+        });
+
+    } catch (error) {
+        console.error("Startup failed:", error.message);
+        process.exitCode = 1;
+    }
+}
+
+startServer();
