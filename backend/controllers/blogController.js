@@ -1,185 +1,169 @@
 
-const db = require("../config/database");
+const Blog = require("../models/Blog");
 
 // CREATE BLOG
-const createBlog = (req, res) => {
-    const { title, category, image, description, content } = req.body;
+const createBlog = async (req, res) => {
+    try {
+        const { title, category, image, description, content } = req.body || {};
 
-    if (!title || !category || !description || !content) {
-        return res.status(400).json({
+        if (!title || !category || !description || !content) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide all required fields."
+            });
+        }
+
+        const blog = await Blog.create({
+            userId: req.user.id,
+            title: title.trim(),
+            category: category.trim(),
+            image: image || "",
+            description: description.trim(),
+            content: content.trim()
+        });
+
+        return res.status(201).json({
+            success: true,
+            message: "Blog created successfully!",
+            blog
+        });
+
+    } catch (error) {
+        console.error("Create blog error:", error);
+        return res.status(500).json({
             success: false,
-            message: "Please provide all required fields."
+            message: "Unable to create blog."
         });
     }
-
-    const userId = req.user.id;
-
-    db.run(
-        `INSERT INTO blogs
-        (userId, title, category, image, description, content)
-        VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-            userId,
-            title.trim(),
-            category.trim(),
-            image || "",
-            description.trim(),
-            content.trim()
-        ],
-        function (error) {
-            if (error) {
-                console.error("Create blog error:", error.message);
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to create blog."
-                });
-            }
-
-            db.get(
-                "SELECT * FROM blogs WHERE id = ?",
-                [this.lastID],
-                (fetchError, blog) => {
-                    if (fetchError) {
-                        return res.status(500).json({
-                            success: false,
-                            message: "Blog created, but unable to retrieve it."
-                        });
-                    }
-
-                    return res.status(201).json({
-                        success: true,
-                        message: "Blog created successfully!",
-                        blog
-                    });
-                }
-            );
-        }
-    );
 };
 
 // GET ALL BLOGS
-const getBlogs = (req, res) => {
-    db.all(
-        "SELECT * FROM blogs ORDER BY createdAt DESC",
-        [],
-        (error, blogs) => {
-            if (error) {
-                console.error("Get blogs error:", error.message);
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to fetch blogs."
-                });
-            }
+const getBlogs = async (req, res) => {
+    try {
+        const blogs = await Blog.find()
+            .populate("userId", "name")
+            .sort({ createdAt: -1 });
 
-            return res.status(200).json({
-                success: true,
-                blogs
+        return res.status(200).json({
+            success: true,
+            blogs
+        });
+
+    } catch (error) {
+        console.error("Get blogs error:", error);
+        return res.status(500).json({
+            success: false,
+            message: "Unable to fetch blogs."
+        });
+    }
+};
+
+// GET SINGLE BLOG
+const getBlogById = async (req, res) => {
+    try {
+        const blog = await Blog.findById(req.params.id)
+            .populate("userId", "name");
+
+        if (!blog) {
+            return res.status(404).json({
+                success: false,
+                message: "Blog not found."
             });
         }
-    );
+
+        return res.status(200).json({
+            success: true,
+            blog
+        });
+
+    } catch (error) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid blog ID."
+        });
+    }
 };
 
 // UPDATE BLOG
-const updateBlog = (req, res) => {
-    const blogId = req.params.id;
-    const userId = req.user.id;
+const updateBlog = async (req, res) => {
+    try {
+        const { title, category, image, description, content } = req.body || {};
 
-    const { title, category, image, description, content } = req.body;
+        if (!title || !category || !description || !content) {
+            return res.status(400).json({
+                success: false,
+                message: "Please provide all required fields."
+            });
+        }
 
-    if (!title || !category || !description || !content) {
+        const blog = await Blog.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                userId: req.user.id
+            },
+            {
+                title: title.trim(),
+                category: category.trim(),
+                image: image || "",
+                description: description.trim(),
+                content: content.trim()
+            },
+            { new: true, runValidators: true }
+        );
+
+        if (!blog) {
+            return res.status(404).json({
+                success: false,
+                message: "Blog not found."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Blog updated successfully!",
+            blog
+        });
+
+    } catch (error) {
         return res.status(400).json({
             success: false,
-            message: "Please provide all required fields."
+            message: "Unable to update blog."
         });
     }
-
-    db.run(
-        `UPDATE blogs
-         SET title = ?, category = ?, image = ?,
-             description = ?, content = ?
-         WHERE id = ? AND userId = ?`,
-        [
-            title.trim(),
-            category.trim(),
-            image || "",
-            description.trim(),
-            content.trim(),
-            blogId,
-            userId
-        ],
-        function (error) {
-            if (error) {
-                console.error("Update blog error:", error.message);
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to update blog."
-                });
-            }
-
-            if (this.changes === 0) {
-                return res.status(404).json({
-                    success: false,
-                    message: "Blog not found."
-                });
-            }
-
-            db.get(
-                "SELECT * FROM blogs WHERE id = ?",
-                [blogId],
-                (fetchError, blog) => {
-                    if (fetchError) {
-                        return res.status(500).json({
-                            success: false,
-                            message: "Unable to retrieve updated blog."
-                        });
-                    }
-
-                    return res.status(200).json({
-                        success: true,
-                        message: "Blog updated successfully!",
-                        blog
-                    });
-                }
-            );
-        }
-    );
 };
 
 // DELETE BLOG
-const deleteBlog = (req, res) => {
-    const blogId = req.params.id;
-    const userId = req.user.id;
+const deleteBlog = async (req, res) => {
+    try {
+        const blog = await Blog.findOneAndDelete({
+            _id: req.params.id,
+            userId: req.user.id
+        });
 
-    db.run(
-        "DELETE FROM blogs WHERE id = ? AND userId = ?",
-        [blogId, userId],
-        function (error) {
-            if (error) {
-                console.error("Delete blog error:", error.message);
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to delete blog."
-                });
-            }
-
-            if (this.changes === 0) {
-                return res.status(404).json({
-                    success: false,
-                    message: "Blog not found."
-                });
-            }
-
-            return res.status(200).json({
-                success: true,
-                message: "Blog deleted successfully."
+        if (!blog) {
+            return res.status(404).json({
+                success: false,
+                message: "Blog not found."
             });
         }
-    );
+
+        return res.status(200).json({
+            success: true,
+            message: "Blog deleted successfully."
+        });
+
+    } catch (error) {
+        return res.status(400).json({
+            success: false,
+            message: "Unable to delete blog."
+        });
+    }
 };
 
 module.exports = {
     createBlog,
     getBlogs,
+    getBlogById,
     updateBlog,
     deleteBlog
 };

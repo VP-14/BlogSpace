@@ -1,0 +1,130 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blog Details | BlogSpace</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f6f3ff;
+            margin: 0;
+            padding: 30px 15px;
+            color: #29233d;
+        }
+
+        .container {
+            max-width: 850px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+        }
+
+        a {
+            color: #7044c5;
+            text-decoration: none;
+        }
+
+        h1 {
+            color: #51308f;
+            margin-bottom: 10px;
+        }
+
+        .category {
+            color: #7044c5;
+            font-weight: bold;
+        }
+
+        .description {
+            font-size: 18px;
+            color: #666;
+        }
+
+        .content {
+            line-height: 1.8;
+            white-space: pre-wrap;
+        }
+
+        img {
+            width: 100%;
+            max-height: 400px;
+            object-fit: cover;
+            border-radius: 12px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <main class="container">
+        <a href="index.html">← Back to Home</a>
+
+        <article id="blogDetails">
+            Loading blog...
+        </article>
+    </main>
+
+    <script>
+        const API_URL = "http://localhost:5000";
+        const blogId = new URLSearchParams(
+            window.location.search
+        ).get("id");
+
+        const container = document.getElementById("blogDetails");
+
+        async function loadBlog() {
+            if (!blogId) {
+                container.textContent = "Blog ID is missing.";
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`
+                );
+
+                const data = await response.json();
+
+                if (!response.ok || !data.blog) {
+                    throw new Error(data.message || "Blog not found.");
+                }
+
+                const blog = data.blog;
+                container.replaceChildren();
+
+                const title = document.createElement("h1");
+                title.textContent = blog.title;
+
+                const category = document.createElement("p");
+                category.className = "category";
+                category.textContent = blog.category;
+
+                const description = document.createElement("p");
+                description.className = "description";
+                description.textContent = blog.description;
+
+                container.append(title, category);
+
+                if (blog.image) {
+                    const image = document.createElement("img");
+                    image.src = blog.image;
+                    image.alt = blog.title;
+                    container.append(image);
+                }
+
+                const content = document.createElement("p");
+                content.className = "content";
+                content.textContent = blog.content;
+
+                container.append(description, content);
+
+            } catch (error) {
+                container.textContent = error.message;
+            }
+        }
+
+        loadBlog();
+    </script>
+</body>
+</html>

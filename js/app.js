@@ -1,7 +1,7 @@
 
 /* =====================================
    BLOGSPACE - MAIN JAVASCRIPT
-   FULL BACKEND API INTEGRATION
+   FULL MONGODB BACKEND INTEGRATION
 ===================================== */
 
 const API_URL = "http://localhost:5000";
@@ -56,6 +56,20 @@ function safeImageURL(value) {
     }
 
     return "";
+}
+
+function getBlogId(blog) {
+    return String(blog._id || blog.id || "");
+}
+
+function getBlogOwnerId(blog) {
+    const owner = blog.userId;
+
+    if (owner && typeof owner === "object") {
+        return String(owner._id || owner.id || "");
+    }
+
+    return String(owner || "");
 }
 
 // =====================================
@@ -323,9 +337,9 @@ if (createBlogForm) {
     }
 }
 
-/* =====================================
-   8. DASHBOARD - EDIT, DELETE AND DISPLAY
-===================================== */
+// =====================================
+// 8. DASHBOARD - DISPLAY, EDIT, DELETE
+// =====================================
 
 if (isDashboard && currentUser) {
     const dashboardUser = document.getElementById("dashboardUser");
@@ -351,7 +365,7 @@ if (isDashboard && currentUser) {
             }
 
             const myBlogs = data.blogs.filter(
-                blog => String(blog.userId) === String(currentUser.id)
+                blog => getBlogOwnerId(blog) === String(currentUser.id)
             );
 
             const total = document.getElementById("totalBlogs");
@@ -367,15 +381,24 @@ if (isDashboard && currentUser) {
             if (myBlogs.length === 0) {
                 blogList.innerHTML = "";
                 blogList.hidden = true;
-                if (emptyBlogs) emptyBlogs.hidden = false;
+
+                if (emptyBlogs) {
+                    emptyBlogs.hidden = false;
+                }
+
                 return;
             }
 
             blogList.hidden = false;
-            if (emptyBlogs) emptyBlogs.hidden = true;
 
+            if (emptyBlogs) {
+                emptyBlogs.hidden = true;
+            }
+
+            // DISPLAY BLOG CARDS
             blogList.innerHTML = myBlogs.map(blog => {
                 const image = safeImageURL(blog.image);
+                const blogId = getBlogId(blog);
 
                 const imageHTML = image
                     ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(blog.title)}">`
@@ -383,22 +406,41 @@ if (isDashboard && currentUser) {
 
                 return `
                     <article class="dashboard-blog-card">
+
                         ${imageHTML}
 
                         <div class="blog-card-content">
-                            <span class="blog-status published">Published</span>
-                            <small class="blog-category">${escapeHTML(blog.category)}</small>
+
+                            <span class="blog-status published">
+                                Published
+                            </span>
+
+                            <small class="blog-category">
+                                ${escapeHTML(blog.category)}
+                            </small>
+
                             <h3>${escapeHTML(blog.title)}</h3>
+
                             <p>${escapeHTML(blog.description)}</p>
 
                             <div class="blog-card-actions">
-                                <button class="edit-blog-btn" data-id="${escapeHTML(blog.id)}">
+
+                                <a href="blog-details.html?id=${encodeURIComponent(blogId)}">
+                                    Read More →
+                                </a>
+
+                                <button
+                                    class="edit-blog-btn"
+                                    data-id="${escapeHTML(blogId)}">
                                     Edit
                                 </button>
 
-                                <button class="delete-blog-btn" data-id="${escapeHTML(blog.id)}">
+                                <button
+                                    class="delete-blog-btn"
+                                    data-id="${escapeHTML(blogId)}">
                                     Delete
                                 </button>
+
                             </div>
                         </div>
                     </article>
@@ -407,15 +449,20 @@ if (isDashboard && currentUser) {
 
         } catch (error) {
             console.error("Dashboard error:", error);
+
             if (blogList) {
-                blogList.innerHTML = "<p>Unable to load blogs. Please refresh.</p>";
+                blogList.innerHTML =
+                    "<p>Unable to load blogs. Please refresh.</p>";
             }
         }
     }
 
     renderDashboard();
 
-    // EDIT AND DELETE BUTTONS
+    // =====================================
+    // 9. EDIT AND DELETE BLOGS
+    // =====================================
+
     if (blogList) {
         blogList.addEventListener("click", async function(event) {
 
@@ -439,7 +486,9 @@ if (isDashboard && currentUser) {
                         throw new Error(data.message || "Unable to load blog.");
                     }
 
-                    const blog = data.blogs.find(item => item.id === blogId);
+                    const blog = data.blogs.find(
+                        item => getBlogId(item) === String(blogId)
+                    );
 
                     if (!blog) {
                         alert("Blog not found.");
@@ -452,17 +501,30 @@ if (isDashboard && currentUser) {
                     const category = prompt("Enter category:", blog.category);
                     if (category === null) return;
 
-                    const description = prompt("Enter description:", blog.description);
+                    const description = prompt(
+                        "Enter description:",
+                        blog.description
+                    );
                     if (description === null) return;
 
-                    const content = prompt("Enter blog content:", blog.content);
+                    const content = prompt(
+                        "Enter blog content:",
+                        blog.content
+                    );
                     if (content === null) return;
 
-                    const image = prompt("Enter image URL:", blog.image || "");
+                    const image = prompt(
+                        "Enter image URL:",
+                        blog.image || ""
+                    );
                     if (image === null) return;
 
-                    if (!title.trim() || !category.trim() ||
-                        !description.trim() || !content.trim()) {
+                    if (
+                        !title.trim() ||
+                        !category.trim() ||
+                        !description.trim() ||
+                        !content.trim()
+                    ) {
                         alert("All required fields must be filled.");
                         return;
                     }
@@ -498,6 +560,7 @@ if (isDashboard && currentUser) {
                     }
 
                     alert("Blog updated successfully!");
+
                     await renderDashboard();
 
                 } catch (error) {
@@ -533,6 +596,7 @@ if (isDashboard && currentUser) {
                     }
 
                     alert("Blog deleted successfully!");
+
                     await renderDashboard();
 
                 } catch (error) {
