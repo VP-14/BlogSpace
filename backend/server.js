@@ -37,7 +37,7 @@ async function startServer() {
     try {
         await connectDB();
 
-        const server = app.listen(PORT, "127.0.0.1", () => {
+        const server = app.listen(PORT, () => {
             console.log("--------------------------------");
             console.log("MongoDB connected successfully!");
             console.log(`BlogSpace running at http://127.0.0.1:${PORT}`);
