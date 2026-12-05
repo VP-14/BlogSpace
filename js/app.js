@@ -1,4 +1,3 @@
-
 /* =====================================
    BLOGSPACE - MAIN JAVASCRIPT
    FULL MONGODB BACKEND INTEGRATION
@@ -336,7 +335,6 @@ if (createBlogForm) {
         });
     }
 }
-
 // =====================================
 // 8. DASHBOARD - DISPLAY, EDIT, DELETE
 // =====================================
@@ -345,6 +343,14 @@ if (isDashboard && currentUser) {
     const dashboardUser = document.getElementById("dashboardUser");
     const blogList = document.getElementById("blogList");
     const emptyBlogs = document.getElementById("emptyBlogs");
+
+    // Search and category filter controls
+    const searchInput = document.getElementById("searchBlogs");
+    const categoryFilter = document.getElementById("categoryFilter");
+    const clearFiltersButton = document.getElementById("clearFilters");
+
+    // Keep the complete list so filtering does not require another API call
+    let allMyBlogs = [];
 
     if (dashboardUser) {
         dashboardUser.textContent = currentUser.name;
@@ -364,97 +370,156 @@ if (isDashboard && currentUser) {
                 throw new Error(data.message || "Unable to load blogs.");
             }
 
-            const myBlogs = data.blogs.filter(
+            // Keep only the logged-in user's blogs
+            allMyBlogs = (data.blogs || []).filter(
                 blog => getBlogOwnerId(blog) === String(currentUser.id)
             );
 
+            // Update dashboard statistics
             const total = document.getElementById("totalBlogs");
             const published = document.getElementById("publishedBlogs");
             const drafts = document.getElementById("draftBlogs");
 
-            if (total) total.textContent = myBlogs.length;
-            if (published) published.textContent = myBlogs.length;
+            if (total) total.textContent = allMyBlogs.length;
+            if (published) published.textContent = allMyBlogs.length;
             if (drafts) drafts.textContent = 0;
 
-            if (!blogList) return;
-
-            if (myBlogs.length === 0) {
-                blogList.innerHTML = "";
-                blogList.hidden = true;
-
-                if (emptyBlogs) {
-                    emptyBlogs.hidden = false;
-                }
-
-                return;
-            }
-
-            blogList.hidden = false;
-
-            if (emptyBlogs) {
-                emptyBlogs.hidden = true;
-            }
-
-            // DISPLAY BLOG CARDS
-            blogList.innerHTML = myBlogs.map(blog => {
-                const image = safeImageURL(blog.image);
-                const blogId = getBlogId(blog);
-
-                const imageHTML = image
-                    ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(blog.title)}">`
-                    : `<div class="blog-placeholder">BlogSpace</div>`;
-
-                return `
-                    <article class="dashboard-blog-card">
-
-                        ${imageHTML}
-
-                        <div class="blog-card-content">
-
-                            <span class="blog-status published">
-                                Published
-                            </span>
-
-                            <small class="blog-category">
-                                ${escapeHTML(blog.category)}
-                            </small>
-
-                            <h3>${escapeHTML(blog.title)}</h3>
-
-                            <p>${escapeHTML(blog.description)}</p>
-
-                            <div class="blog-card-actions">
-
-                                <a href="blog-details.html?id=${encodeURIComponent(blogId)}">
-                                    Read More →
-                                </a>
-
-                                <button
-                                    class="edit-blog-btn"
-                                    data-id="${escapeHTML(blogId)}">
-                                    Edit
-                                </button>
-
-                                <button
-                                    class="delete-blog-btn"
-                                    data-id="${escapeHTML(blogId)}">
-                                    Delete
-                                </button>
-
-                            </div>
-                        </div>
-                    </article>
-                `;
-            }).join("");
+            displayFilteredBlogs();
 
         } catch (error) {
             console.error("Dashboard error:", error);
 
             if (blogList) {
+                blogList.hidden = false;
                 blogList.innerHTML =
                     "<p>Unable to load blogs. Please refresh.</p>";
             }
         }
+    }
+
+    // Search by title, description, or content and filter by category
+    function displayFilteredBlogs() {
+        if (!blogList) return;
+
+        const searchText = searchInput
+            ? searchInput.value.trim().toLowerCase()
+            : "";
+
+        const selectedCategory = categoryFilter
+            ? categoryFilter.value.trim().toLowerCase()
+            : "";
+
+        const filteredBlogs = allMyBlogs.filter(blog => {
+            const searchableText = [
+                blog.title,
+                blog.description,
+                blog.content
+            ].map(value => String(value || "").toLowerCase()).join(" ");
+
+            const matchesSearch = searchableText.includes(searchText);
+            const matchesCategory = !selectedCategory ||
+                String(blog.category || "").trim().toLowerCase() === selectedCategory;
+
+            return matchesSearch && matchesCategory;
+        });
+
+        if (filteredBlogs.length === 0) {
+            blogList.innerHTML = "";
+            blogList.hidden = true;
+
+            if (emptyBlogs) {
+                emptyBlogs.hidden = false;
+
+                const heading = emptyBlogs.querySelector("h3");
+                const message = emptyBlogs.querySelector("p");
+
+                if (allMyBlogs.length === 0) {
+                    if (heading) heading.textContent = "No blogs yet!";
+                    if (message) {
+                        message.textContent =
+                            "Start your writing journey by creating your first blog.";
+                    }
+                } else {
+                    if (heading) heading.textContent = "No matching blogs found!";
+                    if (message) {
+                        message.textContent =
+                            "Try another search term or choose a different category.";
+                    }
+                }
+            }
+
+            return;
+        }
+
+        blogList.hidden = false;
+
+        if (emptyBlogs) {
+            emptyBlogs.hidden = true;
+        }
+
+        // Render the filtered blog cards
+        blogList.innerHTML = filteredBlogs.map(blog => {
+            const image = safeImageURL(blog.image);
+            const blogId = getBlogId(blog);
+
+            const imageHTML = image
+                ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(blog.title)}">`
+                : `<div class="blog-placeholder">BlogSpace</div>`;
+
+            return `
+                <article class="dashboard-blog-card">
+                    ${imageHTML}
+
+                    <div class="blog-card-content">
+                        <span class="blog-status published">Published</span>
+
+                        <small class="blog-category">
+                            ${escapeHTML(blog.category)}
+                        </small>
+
+                        <h3>${escapeHTML(blog.title)}</h3>
+                        <p>${escapeHTML(blog.description)}</p>
+
+                        <div class="blog-card-actions">
+                            <a href="blog-details.html?id=${encodeURIComponent(blogId)}">
+                                Read More →
+                            </a>
+
+                            <button
+                                class="edit-blog-btn"
+                                data-id="${escapeHTML(blogId)}">
+                                Edit
+                            </button>
+
+                            <button
+                                class="delete-blog-btn"
+                                data-id="${escapeHTML(blogId)}">
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </article>
+            `;
+        }).join("");
+    }
+
+    // Live search
+    if (searchInput) {
+        searchInput.addEventListener("input", displayFilteredBlogs);
+    }
+
+    // Category selection
+    if (categoryFilter) {
+        categoryFilter.addEventListener("change", displayFilteredBlogs);
+    }
+
+    // Reset search and category controls
+    if (clearFiltersButton) {
+        clearFiltersButton.addEventListener("click", function() {
+            if (searchInput) searchInput.value = "";
+            if (categoryFilter) categoryFilter.value = "";
+            displayFilteredBlogs();
+        });
     }
 
     renderDashboard();
