@@ -13,7 +13,12 @@ const TOKEN_KEY = "blogspace_token";
 // =====================================
 
 function getCurrentUser() {
-    return JSON.parse(localStorage.getItem(CURRENT_USER_KEY));
+    try {
+        return JSON.parse(localStorage.getItem(CURRENT_USER_KEY));
+    } catch (error) {
+        console.error("Unable to read saved user:", error);
+        return null;
+    }
 }
 
 function getToken() {
@@ -62,7 +67,7 @@ function getBlogId(blog) {
 }
 
 function getBlogOwnerId(blog) {
-    const owner = blog.userId;
+    const owner = blog.userId || blog.authorId || blog.owner;
 
     if (owner && typeof owner === "object") {
         return String(owner._id || owner.id || "");
@@ -335,8 +340,102 @@ if (createBlogForm) {
         });
     }
 }
+
 // =====================================
-// 8. DASHBOARD - DISPLAY, EDIT, DELETE
+// 8. BLOG DETAILS PAGE
+// =====================================
+
+const blogDetailsPage = document.getElementById("blogDetails");
+
+if (blogDetailsPage) {
+    async function loadBlogDetails() {
+        const params = new URLSearchParams(window.location.search);
+        const blogId = params.get("id");
+
+        if (!blogId) {
+            blogDetailsPage.innerHTML =
+                "<p>Blog not found. No blog ID was provided.</p>";
+            return;
+        }
+
+        try {
+            const response = await fetch(
+                `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`
+            );
+
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.message || "Unable to load this blog.");
+            }
+
+            // Supports { blog: {...} } or a direct blog object.
+            const blog = data.blog || data;
+
+            if (!blog || !(blog._id || blog.id)) {
+                throw new Error("The requested blog could not be found.");
+            }
+
+            const image = safeImageURL(blog.image);
+
+            const author = blog.userId && typeof blog.userId === "object"
+                ? (blog.userId.name || "BlogSpace author")
+                : (blog.authorName || blog.author || "BlogSpace author");
+
+            blogDetailsPage.innerHTML = `
+                <article class="blog-details-content">
+
+                    ${image
+                        ? `<img
+                            class="blog-details-image"
+                            src="${escapeHTML(image)}"
+                            alt="${escapeHTML(blog.title || "Blog image")}">`
+                        : ""
+                    }
+
+                    <small class="blog-category">
+                        ${escapeHTML(blog.category || "General")}
+                    </small>
+
+                    <h1>${escapeHTML(blog.title || "Untitled blog")}</h1>
+
+                    <p class="blog-details-author">
+                        By ${escapeHTML(author)}
+                    </p>
+
+                    ${blog.description
+                        ? `<p class="blog-details-excerpt">
+                            ${escapeHTML(blog.description)}
+                           </p>`
+                        : ""
+                    }
+
+                    <div class="blog-details-body">
+                        ${escapeHTML(blog.content || "").replace(/\r?\n/g, "<br>")}
+                    </div>
+
+                    <a href="dashboard.html" class="back-to-dashboard">
+                        ← Back to Dashboard
+                    </a>
+
+                </article>
+            `;
+
+        } catch (error) {
+            console.error("Blog details error:", error);
+
+            blogDetailsPage.innerHTML = `
+                <p>${escapeHTML(error.message || "Unable to load this blog.")}</p>
+                <a href="dashboard.html">Back to Dashboard</a>
+            `;
+        }
+    }
+
+    loadBlogDetails();
+}
+
+// =====================================
+// 9. DASHBOARD - DISPLAY, EDIT, DELETE
 // =====================================
 
 if (isDashboard && currentUser) {
@@ -349,7 +448,6 @@ if (isDashboard && currentUser) {
     const categoryFilter = document.getElementById("categoryFilter");
     const clearFiltersButton = document.getElementById("clearFilters");
 
-    // Keep the complete list so filtering does not require another API call
     let allMyBlogs = [];
 
     if (dashboardUser) {
@@ -370,12 +468,20 @@ if (isDashboard && currentUser) {
                 throw new Error(data.message || "Unable to load blogs.");
             }
 
-            // Keep only the logged-in user's blogs
-            allMyBlogs = (data.blogs || []).filter(
-                blog => getBlogOwnerId(blog) === String(currentUser.id)
+            // Support different user ID field names.
+            const loggedInUserId = String(
+                currentUser._id ||
+                currentUser.id ||
+                currentUser.userId ||
+                ""
             );
 
-            // Update dashboard statistics
+            // Display only the logged-in user's blogs.
+            allMyBlogs = (data.blogs || []).filter(
+                blog => getBlogOwnerId(blog) === loggedInUserId
+            );
+
+            // Update dashboard statistics.
             const total = document.getElementById("totalBlogs");
             const published = document.getElementById("publishedBlogs");
             const drafts = document.getElementById("draftBlogs");
@@ -397,7 +503,7 @@ if (isDashboard && currentUser) {
         }
     }
 
-    // Search by title, description, or content and filter by category
+    // Search and category filtering.
     function displayFilteredBlogs() {
         if (!blogList) return;
 
@@ -414,15 +520,19 @@ if (isDashboard && currentUser) {
                 blog.title,
                 blog.description,
                 blog.content
-            ].map(value => String(value || "").toLowerCase()).join(" ");
+            ]
+                .map(value => String(value || "").toLowerCase())
+                .join(" ");
 
             const matchesSearch = searchableText.includes(searchText);
+
             const matchesCategory = !selectedCategory ||
                 String(blog.category || "").trim().toLowerCase() === selectedCategory;
 
             return matchesSearch && matchesCategory;
         });
 
+        // No matching blogs.
         if (filteredBlogs.length === 0) {
             blogList.innerHTML = "";
             blogList.hidden = true;
@@ -434,13 +544,19 @@ if (isDashboard && currentUser) {
                 const message = emptyBlogs.querySelector("p");
 
                 if (allMyBlogs.length === 0) {
-                    if (heading) heading.textContent = "No blogs yet!";
+                    if (heading) {
+                        heading.textContent = "No blogs yet!";
+                    }
+
                     if (message) {
                         message.textContent =
                             "Start your writing journey by creating your first blog.";
                     }
                 } else {
-                    if (heading) heading.textContent = "No matching blogs found!";
+                    if (heading) {
+                        heading.textContent = "No matching blogs found!";
+                    }
+
                     if (message) {
                         message.textContent =
                             "Try another search term or choose a different category.";
@@ -457,7 +573,7 @@ if (isDashboard && currentUser) {
             emptyBlogs.hidden = true;
         }
 
-        // Render the filtered blog cards
+        // Display blog cards.
         blogList.innerHTML = filteredBlogs.map(blog => {
             const image = safeImageURL(blog.image);
             const blogId = getBlogId(blog);
@@ -468,19 +584,25 @@ if (isDashboard && currentUser) {
 
             return `
                 <article class="dashboard-blog-card">
+
                     ${imageHTML}
 
                     <div class="blog-card-content">
-                        <span class="blog-status published">Published</span>
+
+                        <span class="blog-status published">
+                            Published
+                        </span>
 
                         <small class="blog-category">
                             ${escapeHTML(blog.category)}
                         </small>
 
                         <h3>${escapeHTML(blog.title)}</h3>
+
                         <p>${escapeHTML(blog.description)}</p>
 
                         <div class="blog-card-actions">
+
                             <a href="blog-details.html?id=${encodeURIComponent(blogId)}">
                                 Read More →
                             </a>
@@ -496,6 +618,7 @@ if (isDashboard && currentUser) {
                                 data-id="${escapeHTML(blogId)}">
                                 Delete
                             </button>
+
                         </div>
                     </div>
                 </article>
@@ -503,21 +626,22 @@ if (isDashboard && currentUser) {
         }).join("");
     }
 
-    // Live search
+    // Live search.
     if (searchInput) {
         searchInput.addEventListener("input", displayFilteredBlogs);
     }
 
-    // Category selection
+    // Category filter.
     if (categoryFilter) {
         categoryFilter.addEventListener("change", displayFilteredBlogs);
     }
 
-    // Reset search and category controls
+    // Clear all filters.
     if (clearFiltersButton) {
         clearFiltersButton.addEventListener("click", function() {
             if (searchInput) searchInput.value = "";
             if (categoryFilter) categoryFilter.value = "";
+
             displayFilteredBlogs();
         });
     }
@@ -525,7 +649,7 @@ if (isDashboard && currentUser) {
     renderDashboard();
 
     // =====================================
-    // 9. EDIT AND DELETE BLOGS
+    // 10. EDIT AND DELETE BLOGS
     // =====================================
 
     if (blogList) {
@@ -548,10 +672,12 @@ if (isDashboard && currentUser) {
                     const data = await response.json();
 
                     if (!response.ok) {
-                        throw new Error(data.message || "Unable to load blog.");
+                        throw new Error(
+                            data.message || "Unable to load blog."
+                        );
                     }
 
-                    const blog = data.blogs.find(
+                    const blog = (data.blogs || []).find(
                         item => getBlogId(item) === String(blogId)
                     );
 
@@ -560,28 +686,39 @@ if (isDashboard && currentUser) {
                         return;
                     }
 
-                    const title = prompt("Enter blog title:", blog.title);
+                    const title = prompt(
+                        "Enter blog title:",
+                        blog.title
+                    );
+
                     if (title === null) return;
 
-                    const category = prompt("Enter category:", blog.category);
+                    const category = prompt(
+                        "Enter category:",
+                        blog.category
+                    );
+
                     if (category === null) return;
 
                     const description = prompt(
                         "Enter description:",
                         blog.description
                     );
+
                     if (description === null) return;
 
                     const content = prompt(
                         "Enter blog content:",
                         blog.content
                     );
+
                     if (content === null) return;
 
                     const image = prompt(
                         "Enter image URL:",
                         blog.image || ""
                     );
+
                     if (image === null) return;
 
                     if (
@@ -603,10 +740,12 @@ if (isDashboard && currentUser) {
                         `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`,
                         {
                             method: "PUT",
+
                             headers: {
                                 "Content-Type": "application/json",
                                 "Authorization": `Bearer ${getToken()}`
                             },
+
                             body: JSON.stringify({
                                 title: title.trim(),
                                 category: category.trim(),
@@ -620,7 +759,9 @@ if (isDashboard && currentUser) {
                     const updateData = await updateResponse.json();
 
                     if (!updateResponse.ok) {
-                        alert(updateData.message || "Unable to update blog.");
+                        alert(
+                            updateData.message || "Unable to update blog."
+                        );
                         return;
                     }
 
@@ -633,8 +774,7 @@ if (isDashboard && currentUser) {
                     alert("Unable to update blog.");
                 }
             }
-
-            // DELETE BLOG
+                        // DELETE BLOG
             if (deleteButton) {
                 const blogId = deleteButton.dataset.id;
 
@@ -647,6 +787,7 @@ if (isDashboard && currentUser) {
                         `${API_URL}/api/blogs/${encodeURIComponent(blogId)}`,
                         {
                             method: "DELETE",
+
                             headers: {
                                 "Authorization": `Bearer ${getToken()}`
                             }
@@ -656,7 +797,9 @@ if (isDashboard && currentUser) {
                     const data = await response.json();
 
                     if (!response.ok) {
-                        alert(data.message || "Unable to delete blog.");
+                        alert(
+                            data.message || "Unable to delete blog."
+                        );
                         return;
                     }
 
